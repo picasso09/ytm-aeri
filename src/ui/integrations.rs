@@ -377,7 +377,16 @@ impl App {
             #[cfg(target_os = "macos")]
             {
                 let _ = ctx;
-                crate::dock_icon::set(&icon);
+                if id == crate::appicon::CLASSIC {
+                    // Take the custom icon off first, or the Dock reads it back.
+                    let exe = std::env::current_exe().ok();
+                    if let Some(bundle) = exe.as_deref().and_then(crate::update::bundle_of) {
+                        crate::dock_icon::set_bundle(None, bundle);
+                    }
+                    crate::dock_icon::set(None);
+                } else {
+                    crate::dock_icon::set(Some(&icon));
+                }
             }
             #[cfg(not(target_os = "macos"))]
             ctx.send_viewport_cmd(egui::ViewportCommand::Icon(Some(std::sync::Arc::new(icon))));
