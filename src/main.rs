@@ -101,6 +101,16 @@ use crossbeam_channel::unbounded;
 pub const DEFAULT_SIZE: [f32; 2] = [1200.0, 780.0];
 pub const MIN_SIZE: [f32; 2] = [760.0, 480.0];
 
+/// The window icon at launch. On macOS an empty one keeps the bundle's own icon for
+/// Classic, which follows the system's icon style.
+fn startup_icon() -> egui::IconData {
+    let id = appicon::load(&data_dir());
+    if cfg!(target_os = "macos") && id == appicon::CLASSIC {
+        return egui::IconData::default();
+    }
+    appicon::get(id).icon_data().expect("bundled icons decode")
+}
+
 fn main() -> eframe::Result {
     // glibc gives each thread that allocates its own heap (up to 8 per core), and what a
     // song frees in one isn't reused by the next song's threads: on Linux the app grew a
@@ -194,7 +204,7 @@ fn main() -> eframe::Result {
         .with_fullsize_content_view(ui::titlebar_inset())
         .with_titlebar_shown(!ui::titlebar_inset())
         .with_title_shown(!ui::titlebar_inset())
-        .with_icon(appicon::get(appicon::load(&data_dir())).icon_data().expect("bundled icons decode"));
+        .with_icon(startup_icon());
     if background {
         viewport = viewport.with_position([-4000.0, 0.0]).with_inner_size([1920.0, 1057.0]).with_active(false).with_taskbar(false);
     }

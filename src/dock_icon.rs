@@ -10,16 +10,22 @@ use objc2::{AnyThread as _, MainThreadMarker};
 use objc2_app_kit::{NSApplication, NSBitmapImageRep, NSDeviceRGBColorSpace, NSImage, NSWorkspace, NSWorkspaceIconCreationOptions};
 use objc2_foundation::{NSSize, NSString};
 
-/// Make `icon` (RGBA pixels) the application's icon, in the Dock and the app switcher.
-pub fn set(icon: &egui::IconData) {
+/// Make `icon` (RGBA pixels) the application's icon, in the Dock and the app switcher;
+/// `None` goes back to the bundle's own.
+pub fn set(icon: Option<&egui::IconData>) {
     let Some(mtm) = MainThreadMarker::new() else {
         log::warn!("Dock icon: not on the main thread");
         return;
     };
-    if let Some(image) = image(icon) {
-        // SAFETY: on the main thread (`mtm`), with a valid image.
-        unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&image)) };
-    }
+    let image = match icon {
+        Some(icon) => match image(icon) {
+            Some(image) => Some(image),
+            None => return,
+        },
+        None => None,
+    };
+    // SAFETY: on the main thread (`mtm`), with a valid image or none.
+    unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(image.as_deref()) };
 }
 
 /// Give the `.app` bundle at `bundle` `icon` as its custom icon, which the Dock and Finder
