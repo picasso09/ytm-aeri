@@ -40,7 +40,7 @@ fn id() -> egui::Id {
 }
 
 #[derive(Clone, PartialEq)]
-enum Command {
+pub(super) enum Command {
     Go(Page),
     NowPlaying,
     /// A Settings category, or a section of it by its title.
@@ -51,7 +51,7 @@ enum Command {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Act {
+pub(super) enum Act {
     TogglePlay,
     Next,
     Prev,
@@ -731,7 +731,7 @@ fn row(ui: &mut Ui, e: &Entry, selected: bool, unlike: Option<egui::Id>, enter_p
 }
 
 /// Does what it says, the way its button or key does.
-fn run_command(app: &mut App, ctx: &egui::Context, cmd: Command) {
+pub(super) fn run_command(app: &mut App, ctx: &egui::Context, cmd: Command) {
     // Full screen covers the pages: out of it first, as Esc would.
     let to_page = matches!(cmd, Command::Go(_) | Command::Setting(..) | Command::Open(_) | Command::Search(_) | Command::Act(Act::Album | Act::Artist))
         || (cmd == Command::Act(Act::Jam) && !app.jam.active());

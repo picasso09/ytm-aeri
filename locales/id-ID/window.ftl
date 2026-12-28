@@ -22,7 +22,14 @@ window-minimize = Minimalkan
 window-maximize = Maksimalkan
 # macOS menu bar: the app menu's item that opens Settings, the Window menu and its Close.
 window-mac-settings = Pengaturan…
+window-mac-file = Berkas
+window-mac-song = Lagu
+window-mac-view = Lihat
+window-mac-playback = Kontrol
+window-mac-help = Bantuan
 window-mac-window = Jendela
+window-mac-zoom = Zoom
+window-mac-front = Bawa Semua ke Depan
 window-mac-close = Tutup
 window-restore = Pulihkan
 window-tray-hide = Sembunyikan Aeri
