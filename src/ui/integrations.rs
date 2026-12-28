@@ -622,6 +622,7 @@ impl App {
                 crate::macos::Cmd::Close => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
                 crate::macos::Cmd::Reopen => self.show_window(ctx),
                 crate::macos::Cmd::Quit => self.quit(ctx),
+                crate::macos::Cmd::Menu(index) => self.run_menu_item(ctx, index),
             }
         }
     }

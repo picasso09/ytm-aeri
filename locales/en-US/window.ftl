@@ -22,7 +22,14 @@ window-minimize = Minimize
 window-maximize = Maximize
 # macOS menu bar: the app menu's item that opens Settings, the Window menu and its Close.
 window-mac-settings = Settings…
+window-mac-file = File
+window-mac-song = Song
+window-mac-view = View
+window-mac-playback = Playback
+window-mac-help = Help
 window-mac-window = Window
+window-mac-zoom = Zoom
+window-mac-front = Bring All to Front
 window-mac-close = Close
 window-restore = Restore
 window-tray-hide = Hide Aeri

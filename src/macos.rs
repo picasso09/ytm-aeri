@@ -9,7 +9,8 @@ use std::sync::{Mutex, OnceLock};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObjectProtocol, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
+use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
+use crate::ui::Native;
 use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager, NSObject, NSString};
 
 /// What the menus and the Dock ask of the app, taken each frame by `ui`.
@@ -23,6 +24,8 @@ pub enum Cmd {
     Reopen,
     /// Quit in the app menu, or ⌘Q: the app's own quit, which works with the window hidden.
     Quit,
+    /// An item in one of `ui::mac_menu`'s menus, by its place among them all.
+    Menu(usize),
 }
 
 static PENDING: Mutex<Vec<Cmd>> = Mutex::new(Vec::new());
@@ -61,6 +64,13 @@ define_class!(
         #[unsafe(method(closeWindow:))]
         fn close_window(&self, _sender: Option<&AnyObject>) {
             push(Cmd::Close);
+        }
+
+        #[unsafe(method(runMenuItem:))]
+        fn run_menu_item(&self, sender: Option<&NSMenuItem>) {
+            if let Some(sender) = sender {
+                push(Cmd::Menu(sender.tag() as usize));
+            }
         }
 
         #[unsafe(method(quitApp:))]
@@ -103,14 +113,39 @@ pub fn install(wake: fn()) {
                 }
             }
         }
-        let title = NSString::from_str(tr!("window-mac-window"));
-        let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &title);
-        // No target: AppKit sends it to the key window, and greys it out without one.
-        menu.addItem(&item(mtm, tr!("window-minimize"), Some(sel!(performMiniaturize:)), "m", None));
-        menu.addItem(&item(mtm, tr!("window-mac-close"), Some(sel!(closeWindow:)), "w", Some(target_obj)));
-        let holder = NSMenuItem::new(mtm);
-        holder.setSubmenu(Some(&menu));
-        bar.addItem(&holder);
+        // Every menu after the app's own comes from `ui::mac_menu`, in its order.
+        let mut tag = 0;
+        for drawn in crate::ui::menu_layout() {
+            let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str(drawn.heading));
+            for entry in drawn.entries {
+                match entry {
+                    None => menu.addItem(&NSMenuItem::separatorItem(mtm)),
+                    Some(e) => {
+                        // No target: AppKit sends it to the key window or the app.
+                        let (action, target) = match e.native {
+                            None => (sel!(runMenuItem:), Some(target_obj)),
+                            Some(Native::Minimize) => (sel!(performMiniaturize:), None),
+                            Some(Native::Zoom) => (sel!(performZoom:), None),
+                            Some(Native::BringToFront) => (sel!(arrangeInFront:), None),
+                            Some(Native::Close) => (sel!(closeWindow:), Some(target_obj)),
+                        };
+                        let added = item(mtm, e.title, Some(action), e.key, target);
+                        added.setTag(tag);
+                        if e.option {
+                            added.setKeyEquivalentModifierMask(NSEventModifierFlags::Command | NSEventModifierFlags::Option);
+                        }
+                        menu.addItem(&added);
+                    }
+                }
+                tag += 1;
+            }
+            let holder = NSMenuItem::new(mtm);
+            holder.setSubmenu(Some(&menu));
+            bar.addItem(&holder);
+            if drawn.window {
+                app.setWindowsMenu(Some(&menu));
+            }
+        }
     }
     // Sent directly: the typed binding needs objc2-core-services just for these two u32s.
     let manager = NSAppleEventManager::sharedAppleEventManager();
