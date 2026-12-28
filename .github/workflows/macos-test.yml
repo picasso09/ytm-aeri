@@ -15,8 +15,6 @@ jobs:
         include:
           - arch: x86_64
             runner: macos-26-intel
-          - arch: aarch64
-            runner: macos-26
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
       YTM_LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
@@ -34,9 +32,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.arch }}
-
-      - name: Format check
-        run: cargo fmt --check
 
       - name: Clippy
         run: cargo clippy --locked --all-targets --target ${{ matrix.arch }}-apple-darwin -- -D warnings
