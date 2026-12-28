@@ -40,6 +40,10 @@ mod offline_playlists;
 mod pace;
 mod pages;
 mod palette;
+#[cfg(target_os = "macos")]
+mod mac_menu;
+#[cfg(target_os = "macos")]
+pub use mac_menu::{Native, layout as menu_layout};
 mod playback;
 mod pointer_hide;
 mod queue;
