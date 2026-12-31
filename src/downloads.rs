@@ -489,6 +489,19 @@ pub fn set_cleanup(on: bool) {
     CLEANUP.store(on, Ordering::Relaxed);
 }
 
+/// A playlist came without some greyed out rows that couldn't be checked (`ytm::keep_playable`).
+static HELD: AtomicBool = AtomicBool::new(false);
+
+/// Whether cleanup waits for another run: a song a playlist seems to have let go of may be
+/// one of those rows. Not part of [`cleanup`], as turning that off untags every song.
+pub fn cleanup_held() -> bool {
+    HELD.load(Ordering::Relaxed)
+}
+
+pub fn hold_cleanup() {
+    HELD.store(true, Ordering::Relaxed);
+}
+
 /// Whether the song `id` has an entry, its file there or not.
 pub fn indexed(id: &str) -> bool {
     STATE.read().unwrap().index.contains_key(id)
@@ -510,6 +523,64 @@ pub fn opus_only() -> bool {
 
 pub fn set_opus_only(on: bool) {
     STATE.write().unwrap().opus_only = on;
+}
+
+static OPUS_AS_OGG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Save Opus downloads with the `.ogg` extension instead of `.opus` (same Ogg Opus container).
+pub fn opus_as_ogg() -> bool {
+    OPUS_AS_OGG.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_opus_as_ogg(on: bool) {
+    OPUS_AS_OGG.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// How many indexed downloads currently exist on disk with the given extension (e.g. `"opus"`).
+pub fn count_opus_ext(ext: &str) -> usize {
+    let st = STATE.read().unwrap_or_else(|e| e.into_inner());
+    st.index.values().filter(|e| e.path.extension().and_then(|s| s.to_str()).is_some_and(|s| s.eq_ignore_ascii_case(ext)) && e.path.exists()).count()
+}
+
+/// Rename existing indexed downloads from extension `from` to `to` without re-encoding.
+/// Updates `downloads.json` and returns how many files were renamed.
+pub fn rename_opus_ext(from: &str, to: &str) -> usize {
+    let _staying = MOVING.read().unwrap_or_else(|e| e.into_inner());
+    let _one = SAVING.lock().unwrap_or_else(|e| e.into_inner());
+    let _writing = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut renamed = 0usize;
+    {
+        let mut st = STATE.write().unwrap_or_else(|e| e.into_inner());
+        let moved: Vec<(String, PathBuf, PathBuf)> = st
+            .index
+            .iter()
+            .filter_map(|(id, entry)| {
+                let ext = entry.path.extension()?.to_str()?;
+                if !ext.eq_ignore_ascii_case(from) || !entry.path.exists() {
+                    return None;
+                }
+                let next = entry.path.with_extension(to);
+                if next.exists() {
+                    return None;
+                }
+                Some((id.clone(), entry.path.clone(), next))
+            })
+            .collect();
+        for (id, old, new) in moved {
+            if std::fs::rename(&old, &new).is_ok() {
+                if let Some(entry) = st.index.get_mut(&id) {
+                    entry.path = new.clone();
+                }
+                st.moved.insert(old, new);
+                renamed += 1;
+            }
+        }
+    }
+    drop(_writing);
+    if renamed > 0 {
+        write_index();
+    }
+    renamed
 }
 
 pub fn file_lyrics() -> FileLyrics {
@@ -611,6 +682,9 @@ pub fn open_folder() {
 
 /// Open a folder in the file manager.
 pub fn open_dir(dir: &Path) {
+    if crate::open::blocked() {
+        return;
+    }
     // Quoted: unquoted, explorer reads a comma in it as the end of the folder.
     #[cfg(windows)]
     {
@@ -626,6 +700,9 @@ pub fn open_dir(dir: &Path) {
 
 /// Open the song's folder in Explorer with the file selected.
 pub fn show_file(path: &Path) {
+    if crate::open::blocked() {
+        return;
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -1064,7 +1141,7 @@ impl Container {
     fn of_path(path: &Path) -> Option<Self> {
         match path.extension()?.to_str()? {
             "m4a" => Some(Self::M4a),
-            "opus" => Some(Self::Opus),
+            "opus" | "ogg" => Some(Self::Opus),
             "mp3" => Some(Self::Mp3),
             "flac" => Some(Self::Flac),
             "wav" => Some(Self::Wav),
@@ -1094,7 +1171,7 @@ impl Container {
     fn ext(self) -> &'static str {
         match self {
             Self::M4a => "m4a",
-            Self::Opus => "opus",
+            Self::Opus => if opus_as_ogg() { "ogg" } else { "opus" },
             Self::Mp3 => "mp3",
             Self::Flac => "flac",
             Self::Wav => "wav",
@@ -3104,7 +3181,10 @@ mod tests {
         // PLj not loaded: nothing goes, though PLk lets go of k1 and k2.
         let both_kept = kept(&["PLk", "PLj"]);
         assert!(relist(&both_kept, &[("PLk".into(), ids(&["hand"]))]).is_empty());
+        // Nor with no lists at all, as while cleanup is held: they stay tagged for a later run.
+        assert!(relist(&both_kept, &[]).is_empty());
         assert!(k1.exists() && k2.exists());
+        assert_eq!(STATE.read().unwrap().index["k1"].kept_for, kept(&["PLk"]));
         // Turned off: every song is the listener's from then on, and nothing's deleted.
         set_cleanup(false);
         assert!(relist(&both_kept, &[("PLk".into(), ids(&["hand"])), ("PLj".into(), Vec::new())]).is_empty());
